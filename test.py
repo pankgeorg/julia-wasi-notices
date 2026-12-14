@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-import generate
+import collect as generate
 from receipt import digest
 
 
