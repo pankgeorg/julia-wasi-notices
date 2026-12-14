@@ -536,8 +536,8 @@ def bundled_notices(notices, args, link_paths, extra):
 
 
 SPDX = {
-    "MIT with the bundled notices below": "MIT",
-    "MIT and bundled notices": "MIT",
+    "MIT with the bundled notices below": "MIT AND BSD-3-Clause",
+    "MIT and bundled notices": "MIT AND BSD-2-Clause AND ISC",
     "MIT and Unicode data terms": "MIT AND Unicode-DFS-2015",
     "BSD-3-Clause and PCRE2 exceptions": "BSD-3-Clause WITH PCRE2-exception",
     "MIT and Apache-2.0 WITH LLVM-exception": "MIT AND Apache-2.0 WITH LLVM-exception",
@@ -580,9 +580,13 @@ def install(args, notices, provenance):
     for key, (files, texts) in sorted(notices.items()):
         name, version, terms, source = key
         identity = source_id(args, name, version, source, provenance.get(key))
+        if "commit" in identity and name in ("FDLIBM in Base", "Ryu in Base"):
+            url = JULIA
+        else:
+            url = source.split(" ")[0].rstrip(";")
         linked = any(f.startswith(("link/", "src/", "base/")) for f in files) or name == "Ryu in Base"
         record = dict(name=name, version=version, license=SPDX.get(terms, terms), terms=terms,
-                      source={"url": source.split(" ")[0].rstrip(";"), **identity},
+                      source={"url": url, **identity},
                       origin=source, files=sorted(files), binaries=["bin/julia.wasm"] if linked else [],
                       texts=[])
         if name.startswith("Artifact "):
