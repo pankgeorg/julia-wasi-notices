@@ -592,6 +592,8 @@ def install(args, notices, provenance):
         if name.startswith("Artifact "):
             record["license"] = "LicenseRef-Artifact-" + version
         for label, content in sorted(texts.items()):
+            if key in provenance:
+                label = Path(label).name
             data = content.encode()
             sha = hashlib.sha256(data).hexdigest()
             path = dest / (sha + ".txt")

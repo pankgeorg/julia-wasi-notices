@@ -24,6 +24,18 @@ class NoticeTests(unittest.TestCase):
                               image=None, triple="wasm64-wasip1")
         self.notices = defaultdict(lambda: (set(), {}))
 
+    def test_external_text_labels(self):
+        self.args.julia_dir.mkdir(parents=True)
+        key = ("Package", "1", "MIT", "https://example.org/")
+        paths = [self.args.build_prefix / "first/LICENSE", Path("../second/LICENSE")]
+        generate.add(self.notices, *key, ["link/lib.a"], list(zip(map(str, paths), ["one", "two"])))
+        generate.install(self.args, self.notices, {key: {"commit": "a" * 40}})
+        directory = self.args.julia_dir.parent / "wasi-licenses"
+        receipt = json.loads((directory / "link.json").read_text())
+        texts = receipt["components"][0]["texts"]
+        self.assertEqual([text["name"] for text in texts], ["LICENSE", "LICENSE"])
+        self.assertEqual({(directory / text["file"]).read_text() for text in texts}, {"one", "two"})
+
     def test_uncovered_base_payload(self):
         base = self.args.julia_dir / "base"
         base.mkdir(parents=True)
