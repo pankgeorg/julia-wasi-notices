@@ -17,7 +17,7 @@ class NoticeTests(unittest.TestCase):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
-        self.args = Namespace(julia_dir=root / "share/julia", host_dir=None,
+        self.args = Namespace(julia_dir=root / "share/julia", host_dir=None, binary=Path("tools/bin/julia.wasm"),
                               revision="fixture", julia_url="https://example.org/fork",
                               julia_published=False, work=root / "cli/wasm-release",
                               build_prefix=root, build_libdir=root / "lib",
@@ -54,6 +54,7 @@ class NoticeTests(unittest.TestCase):
         directory = self.args.julia_dir.parent / "wasi-licenses"
         receipt = json.loads((directory / "link.json").read_text())
         texts = receipt["components"][0]["texts"]
+        self.assertEqual(receipt["components"][0]["binaries"], ["tools/bin/julia.wasm"])
         self.assertEqual([text["name"] for text in texts], ["LICENSE", "LICENSE"])
         self.assertEqual({(directory / text["file"]).read_text() for text in texts}, {"one", "two"})
 

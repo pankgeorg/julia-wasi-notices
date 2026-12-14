@@ -466,9 +466,9 @@ def bundled_notices(notices, args, link_paths, extra):
         if host_paths != tracked:
             raise ValueError("incomplete host installation")
         add(notices, "JavaScript host", args.host_revision, "MIT", args.host_url,
-            ["bin/julia", *(f"share/wasi-host/{path}" for path in host_paths)],
+            [str(args.binary.with_suffix("")), *(f"share/wasi-host/{path}" for path in host_paths)],
             text_files(host_source, ["LICENSE.md"]))
-    runtime_paths.update(("bin/julia.wasm and its split data", "etc/julia/startup.jl",
+    runtime_paths.update((f"{args.binary} and its split data", "etc/julia/startup.jl",
                           "share/julia/base/", "share/julia/test/", "share/julia/julia-config.jl",
                           "share/julia/stdlib/* (in-tree packages)"))
     add(notices, "Julia", (SOURCE / "VERSION").read_text().strip() + " (" + revision + ")",
@@ -597,7 +597,7 @@ def install(args, notices, provenance):
         linked = any(f.startswith(("link/", "src/", "base/")) for f in files) or name == "Ryu in Base"
         record = dict(name=name, version=version, license=SPDX.get(terms, terms), terms=terms,
                       source=identity,
-                      origin=source, files=sorted(files), binaries=["bin/julia.wasm"] if linked else [],
+                      origin=source, files=sorted(files), binaries=[str(args.binary)] if linked else [],
                       texts=[])
         if name.startswith("Artifact "):
             record["license"] = "LicenseRef-Artifact-" + version
@@ -619,6 +619,7 @@ def install(args, notices, provenance):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--julia-dir", type=Path, required=True)
     parser.add_argument("--host-dir", type=Path, required=True)
@@ -638,6 +639,8 @@ def main():
     parser.add_argument("--image", type=Path)
     parser.add_argument("--extra", type=Path)
     args = parser.parse_args()
+    if args.binary.is_absolute() or args.binary.name != "julia.wasm":
+        parser.error("--binary must be a prefix-relative path to julia.wasm")
     notices = defaultdict(lambda: (set(), {}))
     extra = defaultdict(list)
     bundled = defaultdict(list)
