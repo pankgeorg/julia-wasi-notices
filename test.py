@@ -18,11 +18,32 @@ class NoticeTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
         self.args = Namespace(julia_dir=root / "share/julia", host_dir=None,
-                              revision="fixture", work=root / "cli/wasm-release",
+                              revision="fixture", julia_url="https://example.org/fork",
+                              julia_published=False, work=root / "cli/wasm-release",
                               build_prefix=root, build_libdir=root / "lib",
                               built_llvm=False, sdk_root=root / "sdk",
                               image=None, triple="wasm64-wasip1")
         self.notices = defaultdict(lambda: (set(), {}))
+
+    def test_repository_identity(self):
+        args = self.args
+        args.revision = "a" * 40
+        args.host_revision = "b" * 40
+        args.host_url = "https://example.org/host"
+        args.host_published = False
+        for published in (False, True):
+            args.host_published = args.julia_published = published
+            root = generate.julia_origin(args)
+            self.assertEqual("/tree/" in root, published)
+            status = "published" if published else "local"
+            for name, origin in [("Compiler", root + "/Compiler"), ("Julia", root),
+                                 ("Ryu in Base", "https://github.com/ulfjack/ryu")]:
+                self.assertEqual(generate.source_id(args, name, "1", origin, None),
+                                 dict(url=args.julia_url, commit=args.revision, publication=status))
+            self.assertEqual(generate.source_id(args, "JavaScript host", args.host_revision, args.host_url, None),
+                             dict(url=args.host_url, commit=args.host_revision, publication=status))
+        with self.assertRaisesRegex(ValueError, "full commit"):
+            generate.repository_id(args.host_url, "local", True)
 
     def test_external_text_labels(self):
         self.args.julia_dir.mkdir(parents=True)

@@ -35,3 +35,9 @@ guide documents the remaining fields.
 Run a single check with JULIA_SOURCE set using
 `python3 -B -m unittest test.NoticeTests.test_copied_builtins_require_provenance`.
 The software is MIT-licensed. Bundled licence texts retain their own terms.
+
+Use `--julia-url` and `--host-url` for the canonical source repositories,
+independent of fetch mirrors. The collector marks both revisions as
+`local` by default. Supply `--julia-published` or `--host-published`
+only after verifying that the corresponding repository contains that
+exact commit. The collector makes no network requests to check publication.

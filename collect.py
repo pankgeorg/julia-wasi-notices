@@ -21,7 +21,6 @@ from receipt import digest, read_receipt
 
 HERE = Path(__file__).resolve().parent
 SOURCE = Path(os.environ["JULIA_SOURCE"]).resolve()
-JULIA = "https://github.com/JuliaLang/julia"
 LLVM_LICENSE = "Apache-2.0 WITH LLVM-exception; legacy terms as stated in the upstream text"
 LIBRARIES = {
     # archive stem: dependency receipt, display name, license, source, notices in the source tree
@@ -378,6 +377,12 @@ def stdlib_paths(args, path, pin, wasi=False):
     return reference, allowed
 
 
+def julia_origin(args):
+    if args.julia_published:
+        return f"{args.julia_url}/tree/{args.revision}"
+    return f"{args.julia_url} (local revision {args.revision})"
+
+
 def project_notice(notices, args, package, covered):
     julia_dir, revision = args.julia_dir, args.revision
     name = package.name
@@ -397,12 +402,12 @@ def project_notice(notices, args, package, covered):
             prefix += "_WASI"
         source = variables[prefix + "_GIT_URL"].strip()
         commit = variables[prefix + "_SHA1"].strip()
-        version += " (" + commit + ")"
+        version = project["version"] + " (" + commit + ")" if "version" in project else commit
         root, allowed = stdlib_paths(args, path, commit, wasi)
         if not any(len(f.parts) == 1 for f in texts):
             raise ValueError(f"no licence for external standard library: {path}")
     elif (root := SOURCE / ("stdlib" if path.parts[0] == "stdlib" else "") / name).joinpath("Project.toml").is_file():
-        source = f"{JULIA}/tree/{revision}/{root.relative_to(SOURCE)}"
+        source = f"{julia_origin(args)}/{root.relative_to(SOURCE)}"
         allowed = source_paths(root)
         if name.endswith("_jll"):
             allowed.add(Path("StdlibArtifacts.toml"))
@@ -467,19 +472,19 @@ def bundled_notices(notices, args, link_paths, extra):
                           "share/julia/base/", "share/julia/test/", "share/julia/julia-config.jl",
                           "share/julia/stdlib/* (in-tree packages)"))
     add(notices, "Julia", (SOURCE / "VERSION").read_text().strip() + " (" + revision + ")",
-        "MIT with the bundled notices below", f"{JULIA}/tree/{revision}", runtime_paths,
+        "MIT with the bundled notices below", f"{julia_origin(args)}", runtime_paths,
         text_files(SOURCE, ["LICENSE.md", "src/flisp/LICENSE"]))
     terms_from_source = [
         ("FDLIBM in Base", "Sun notice", "https://www.netlib.org/fdlibm/",
          ["base/special/rem_pio2.jl", "base/special/hyperbolic.jl"], r"(?m)^#+ Copyright \(C\) 1993.*(?:\n#+.*){5}"),
-        ("CRC-32C in Julia", "Zlib", f"{JULIA}/tree/{revision}/src/crc32c.c",
+        ("CRC-32C in Julia", "Zlib", f"{julia_origin(args)}/src/crc32c.c",
          ["src/crc32c.c"], r"(?s)^/\*.*?\*/\s*/\*.*?\*/"),
     ]
     if "link/libjulia-codegen.a" in link_paths or "link/libjulia-codegen-debug.a" in link_paths:
-        terms_from_source.append(("LLVM disassembler code in Julia", "NCSA", f"{JULIA}/tree/{revision}/src/disasm.cpp",
+        terms_from_source.append(("LLVM disassembler code in Julia", "NCSA", f"{julia_origin(args)}/src/disasm.cpp",
                                   ["src/disasm.cpp"], r"(?ms)^// University of Illinois/NCSA.*?^// SOFTWARE\."))
         terms_from_source.append(("LDC target ABI code in Julia", "BSD-3-Clause",
-                                  f"{JULIA}/tree/{revision}/src/abi_llvm.cpp",
+                                  f"{julia_origin(args)}/src/abi_llvm.cpp",
                                   ["src/abi_llvm.cpp"], r"(?ms)^// Copyright \(c\) 2007-2012 LDC Team\..*?^// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE\."))
     for name, terms, source, paths, pattern in terms_from_source:
         texts = []
@@ -498,7 +503,7 @@ def bundled_notices(notices, args, link_paths, extra):
                 "https://github.com/ulfjack/ryu", ["share/julia/base/ryu/"], text_files(base, [path]))
         else:
             add(notices, "Base bundled notice", revision, "See the upstream licence text below",
-                f"{JULIA}/tree/{revision}/base", [f"share/julia/base/{path.parent}/"], text_files(base, [path]))
+                f"{julia_origin(args)}/base", [f"share/julia/base/{path.parent}/"], text_files(base, [path]))
     for path in sorted(julia_dir.iterdir()):
         if path.name in ("base", "test", "julia-config.jl", "THIRD-PARTY-NOTICES.txt", "artifacts"):
             continue
@@ -553,13 +558,23 @@ SPDX = {
 }
 
 
+def repository_id(url, revision, published):
+    if re.fullmatch(r"[0-9a-f]{40}", revision):
+        return {"url": url, "commit": revision, "publication": "published" if published else "local"}
+    if published:
+        raise ValueError(f"published source requires a full commit for {url}")
+    return {"url": url, "revision": revision, "publication": "local"}
+
+
 def source_id(args, name, version, url, explicit):
     if explicit:
-        return explicit
+        return explicit.copy()
     if name.startswith("Artifact "):
         return {"gitTree": version}
-    if name == "JavaScript host" and version == "local":
-        return {"revision": "local"}
+    if name == "JavaScript host":
+        return repository_id(args.host_url, args.host_revision, args.host_published)
+    if url == julia_origin(args) or url.startswith(julia_origin(args) + "/") or name in ("FDLIBM in Base", "Ryu in Base"):
+        return repository_id(args.julia_url, args.revision, args.julia_published)
     if match := re.search(r"\b[0-9a-f]{40}\b", version + " " + url):
         return {"commit": match[0]}
     if name == "Mozilla CA certificates":
@@ -568,8 +583,6 @@ def source_id(args, name, version, url, explicit):
         archive = args.cache / (version + suffix)
         if archive.is_file():
             return {"sha256": digest(archive)}
-    if version == args.revision or url.startswith(JULIA + "/tree/") or name == "Julia":
-        return {"revision": args.revision}
     raise ValueError(f"{name}: specify commit or sha256 in WASI_NOTICE_MANIFEST")
 
 
@@ -580,13 +593,10 @@ def install(args, notices, provenance):
     for key, (files, texts) in sorted(notices.items()):
         name, version, terms, source = key
         identity = source_id(args, name, version, source, provenance.get(key))
-        if "commit" in identity and name in ("FDLIBM in Base", "Ryu in Base"):
-            url = JULIA
-        else:
-            url = source.split(" ")[0].rstrip(";")
+        identity.setdefault("url", source.split(" ")[0].rstrip(";"))
         linked = any(f.startswith(("link/", "src/", "base/")) for f in files) or name == "Ryu in Base"
         record = dict(name=name, version=version, license=SPDX.get(terms, terms), terms=terms,
-                      source={"url": url, **identity},
+                      source=identity,
                       origin=source, files=sorted(files), binaries=["bin/julia.wasm"] if linked else [],
                       texts=[])
         if name.startswith("Artifact "):
@@ -615,6 +625,9 @@ def main():
     parser.add_argument("--host-source", type=Path, required=True)
     parser.add_argument("--host-revision", required=True)
     parser.add_argument("--host-url", required=True)
+    parser.add_argument("--julia-url", default="https://github.com/JuliaLang/julia")
+    parser.add_argument("--julia-published", action="store_true")
+    parser.add_argument("--host-published", action="store_true")
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--build-libdir", type=Path, required=True)
     parser.add_argument("--build-prefix", type=Path, required=True)

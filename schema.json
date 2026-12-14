@@ -29,6 +29,7 @@
           "anyOf": [{"required": ["commit"]}, {"required": ["sha256"]}, {"required": ["gitTree"]}, {"required": ["revision"]}],
           "properties": {
             "url": {"type": "string", "minLength": 1},
+            "publication": {"enum": ["local", "published"]},
             "commit": {"$ref": "#/$defs/sha1"},
             "sha256": {"$ref": "#/$defs/sha256"},
             "gitTree": {"$ref": "#/$defs/sha1"},

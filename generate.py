@@ -34,6 +34,8 @@ def render(directory):
                   "Source": record["origin"], **{k: v for k, v in source.items() if k != "url"},
                   "Linked into": ", ".join(record["binaries"]) or "distributed files",
                   "Files": ", ".join(record["files"])}
+        if source["url"] not in record["origin"]:
+            fields["Repository"] = source["url"]
         if not all(fields.values()) or not record["texts"]:
             raise ValueError(f"incomplete record for {name}")
         index.append(f'<a href="#c{i}">{escape(name)}</a>')
