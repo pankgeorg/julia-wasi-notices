@@ -124,7 +124,7 @@ def notice_pin(file, key, expected):
 
 
 def llvm_pin():
-    return notice_pin("llvm", "LLVM_WASI_SHA1", "9b5123ff39ab2aa9ee772dbd9a6d25298cfe8887")
+    return notice_pin("llvm", "LLVM_WASI_SHA1", "8990a1c271e718af201e266f831151fe16be0df9")
 
 
 LLVM = pinned("llvm", "LLVM_WASI_GIT_URL").removesuffix(".git")
